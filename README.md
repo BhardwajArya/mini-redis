@@ -14,10 +14,11 @@ each part of the server lives in its own small file that you can read top to bot
   just like Redis: every command is atomic and the store needs no locks
 - **Data types** — strings, lists, hashes, sets and sorted sets
 - **Transactions** — `MULTI` / `EXEC` / `DISCARD`, atomic thanks to the single thread
+- **Pub/Sub** — channels and glob patterns, delivered through the same event loop
 - **Key expiry** — lazy (checked on access) and active (cleaned up every 100ms)
 - **Persistence** — binary snapshots written atomically; loaded on startup,
   saved on `SAVE`, periodically and on shutdown
-- **Tests** — 30+ unit tests using a tiny built-in test framework
+- **Tests** — 45+ unit tests using a tiny built-in test framework
 
 ## Quick start
 
@@ -69,6 +70,7 @@ cmake --build build && (cd build && ctest --output-on-failure)
 | Sets        | `SADD` `SREM` `SISMEMBER` `SCARD` `SMEMBERS` `SINTER` `SUNION` `SDIFF` |
 | Sorted sets | `ZADD` (with `NX` `XX` `CH`) `ZREM` `ZINCRBY` `ZSCORE` `ZCARD` `ZRANK` `ZREVRANK` `ZRANGE` `ZREVRANGE` `ZRANGEBYSCORE` `ZCOUNT` |
 | Transactions | `MULTI` `EXEC` `DISCARD` |
+| Pub/Sub     | `SUBSCRIBE` `UNSUBSCRIBE` `PSUBSCRIBE` `PUNSUBSCRIBE` `PUBLISH` `PUBSUB CHANNELS` `PUBSUB NUMSUB` |
 | Persistence | `SAVE` |
 
 ## How it works
@@ -92,6 +94,11 @@ cmake --build build && (cd build && ctest --output-on-failure)
 5. The reply is serialized into the client's write buffer and flushed when the
    socket is writable.
 
+**Pub/Sub** is the one place where a command produces output for *other*
+clients. Each connection's `ClientState` carries a `send` callback that appends
+to that connection's write buffer; `PUBLISH` calls it for every subscriber, and
+the event loop flushes those buffers like any other reply.
+
 Between iterations the loop runs housekeeping: removing expired keys and autosaving.
 
 ## Project layout
@@ -111,7 +118,7 @@ src/
 │   └── SortedSet.*             score-ordered set (hash map + std::set)
 ├── commands/
 │   ├── Command.hpp             handler signature, CommandSpec, common errors
-│   ├── ClientState.hpp         per-client state (transaction queue, ...)
+│   ├── ClientState.hpp         per-client state (transaction queue, subscriptions)
 │   ├── CommandRegistry.*       name → handler dispatch, MULTI queuing
 │   ├── Commands.hpp            registers every command family
 │   ├── ConnectionCommands.cpp  PING, ECHO, ...
@@ -122,7 +129,10 @@ src/
 │   ├── SetCommands.cpp         SADD, SINTER, ...
 │   ├── SortedSetCommands.cpp   ZADD, ZRANGE, ...
 │   ├── TransactionCommands.cpp MULTI, EXEC, DISCARD
+│   ├── PubSubCommands.cpp      SUBSCRIBE, PUBLISH, ...
 │   └── PersistenceCommands.cpp SAVE
+├── pubsub/
+│   └── PubSub.*                channel/pattern → subscribers, message routing
 ├── persistence/
 │   └── Snapshot.*              binary save/load
 └── util/
@@ -153,5 +163,13 @@ so handlers only deal with the happy path.
 ## Differences from real Redis
 
 This is a learning project, not a drop-in replacement. Not implemented:
-replication, clustering, pub/sub, `WATCH` (optimistic locking), Lua scripting,
-multiple databases (`SELECT`), AOF, and `BGSAVE` (saving blocks the loop).
+replication, clustering, `WATCH` (optimistic locking), Lua scripting,
+multiple databases (`SELECT`), AOF, and `BGSAVE` (saving blocks the loop),
+sharded pub/sub and RESP3.
+
+Try pub/sub with two terminals:
+
+```bash
+redis-cli SUBSCRIBE chat          # terminal 1: waits for messages
+redis-cli PUBLISH chat "hello"    # terminal 2: terminal 1 prints it
+```

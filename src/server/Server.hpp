@@ -8,6 +8,7 @@
 #include "commands/CommandRegistry.hpp"
 #include "server/Config.hpp"
 #include "server/Connection.hpp"
+#include "pubsub/PubSub.hpp"
 #include "store/Database.hpp"
 
 namespace redis {
@@ -27,7 +28,8 @@ namespace redis {
 //   5. run periodic background work (the `onTick` callback)
 class Server {
 public:
-    Server(const Config& config, const CommandRegistry& registry, Database& database);
+    Server(const Config& config, const CommandRegistry& registry, Database& database,
+           PubSub& pubsub);
     ~Server();
 
     Server(const Server&) = delete;
@@ -51,6 +53,7 @@ private:
     Config config_;
     const CommandRegistry& registry_;
     Database& database_;
+    PubSub& pubsub_;
     std::function<void()> onTick_;
 
     int listenFd_ = -1;

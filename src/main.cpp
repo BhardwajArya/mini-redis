@@ -6,6 +6,7 @@
 
 #include "commands/Commands.hpp"
 #include "persistence/Snapshot.hpp"
+#include "pubsub/PubSub.hpp"
 #include "server/Config.hpp"
 #include "server/Server.hpp"
 #include "store/Database.hpp"
@@ -99,7 +100,8 @@ int main(int argc, char** argv) {
     redis::registerAllCommands(registry);
     redis::registerPersistenceCommands(registry, config.snapshotPath);
 
-    redis::Server server(config, registry, database);
+    redis::PubSub pubsub;
+    redis::Server server(config, registry, database, pubsub);
     server.setTickCallback(Housekeeping(database, config));
 
     gServer = &server;

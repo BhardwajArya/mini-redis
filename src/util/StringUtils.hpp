@@ -22,6 +22,7 @@ std::string formatDouble(double value);
 std::optional<int64_t> checkedAdd(int64_t a, int64_t b);
 
 std::string toUpper(std::string text);
+std::string toLower(std::string text);
 
 // Case-insensitive comparison, used for options like "EX" / "ex".
 bool equalsIgnoreCase(std::string_view a, std::string_view b);

@@ -33,8 +33,9 @@ void setNonBlocking(int fd) {
 
 }  // namespace
 
-Server::Server(const Config& config, const CommandRegistry& registry, Database& database)
-    : config_(config), registry_(registry), database_(database) {}
+Server::Server(const Config& config, const CommandRegistry& registry, Database& database,
+               PubSub& pubsub)
+    : config_(config), registry_(registry), database_(database), pubsub_(pubsub) {}
 
 Server::~Server() {
     for (auto& [fd, connection] : connections_) {
@@ -139,7 +140,18 @@ void Server::acceptNewClients() {
         const int enable = 1;
         ::setsockopt(clientFd, SOL_SOCKET, SO_NOSIGPIPE, &enable, sizeof(enable));
 #endif
-        connections_[clientFd] = std::make_unique<Connection>(clientFd);
+        auto connection = std::make_unique<Connection>(clientFd);
+
+        // Messages pushed to this client (e.g. PUBLISH from someone else) are
+        // queued in its write buffer; the event loop flushes it on the next tick.
+        // The Connection is heap-allocated, so this pointer stays valid until
+        // closeConnection() destroys it (after unsubscribing it from PubSub).
+        Connection* raw = connection.get();
+        connection->state.send = [raw](const RespValue& message) {
+            raw->writeBuffer += message.serialize();
+        };
+
+        connections_[clientFd] = std::move(connection);
     }
 }
 
@@ -202,7 +214,7 @@ void Server::processCommands(Connection& connection) {
             continue;
         }
 
-        CommandContext context(database_, connection.state);
+        CommandContext context(database_, connection.state, pubsub_);
         const RespValue reply = registry_.execute(context, parsed.value);
         connection.writeBuffer += reply.serialize();
         if (context.closeConnection) {
@@ -236,8 +248,12 @@ void Server::handleWritable(Connection& connection) {
 }
 
 void Server::closeConnection(int fd) {
+    const auto it = connections_.find(fd);
+    if (it != connections_.end()) {
+        pubsub_.removeClient(it->second->state);  // no more messages to a dead client
+        connections_.erase(it);
+    }
     ::close(fd);
-    connections_.erase(fd);
 }
 
 }  // namespace redis

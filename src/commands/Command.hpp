@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "commands/ClientState.hpp"
+#include "pubsub/PubSub.hpp"
 #include "resp/RespValue.hpp"
 #include "store/Database.hpp"
 
@@ -18,11 +19,12 @@ using Args = std::vector<std::string>;
 
 // Everything a command handler may need besides its arguments.
 struct CommandContext {
-    CommandContext(Database& database, ClientState& clientState)
-        : db(database), client(clientState) {}
+    CommandContext(Database& database, ClientState& clientState, PubSub& pubsubHub)
+        : db(database), client(clientState), pubsub(pubsubHub) {}
 
     Database& db;
     ClientState& client;  // the client that sent this command
+    PubSub& pubsub;
 
     // Set by QUIT: the server closes the connection after sending the reply.
     bool closeConnection = false;

@@ -11,6 +11,12 @@ bool controlsTransaction(const std::string& name) {
     return name == "EXEC" || name == "DISCARD" || name == "MULTI";
 }
 
+// The only commands a client may run while it is subscribed to something.
+bool allowedWhileSubscribed(const std::string& name) {
+    return name == "SUBSCRIBE" || name == "PSUBSCRIBE" || name == "UNSUBSCRIBE" ||
+           name == "PUNSUBSCRIBE" || name == "PING" || name == "QUIT";
+}
+
 }  // namespace
 
 void CommandRegistry::add(CommandSpec spec) {
@@ -48,6 +54,13 @@ RespValue CommandRegistry::execute(CommandContext& context, const RespValue& req
     if (args.size() < command.minArgs || args.size() > command.maxArgs) {
         if (transaction.active) transaction.hasErrors = true;
         return errors::wrongArgCount(name);
+    }
+
+    // A subscribed connection only listens for messages (Redis' RESP2 rule).
+    if (context.client.subscriptionCount() > 0 && !allowedWhileSubscribed(name)) {
+        return RespValue::error("ERR Can't execute '" + toLower(name) +
+                                "': only (P)SUBSCRIBE / (P)UNSUBSCRIBE / PING / QUIT are "
+                                "allowed in this context");
     }
 
     // Inside MULTI: remember the command for EXEC instead of running it now.

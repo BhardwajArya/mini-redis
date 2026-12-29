@@ -12,18 +12,25 @@ class CommandRunner {
 public:
     CommandRunner() {
         redis::registerAllCommands(registry);
+        client.send = [this](const redis::RespValue& message) { received.push_back(message); };
         db.setClock([this] { return currentTimeMs; });
     }
 
-    redis::RespValue run(const std::vector<std::string>& words) {
-        redis::CommandContext context(db, client);
+    // Runs a command as the default client.
+    redis::RespValue run(const std::vector<std::string>& words) { return runAs(client, words); }
+
+    // Runs a command as some other client (for tests with several clients).
+    redis::RespValue runAs(redis::ClientState& sender, const std::vector<std::string>& words) {
+        redis::CommandContext context(db, sender, pubsub);
         return registry.execute(context, redis::RespValue::bulkStringArray(words));
     }
 
     void advanceTimeMs(int64_t ms) { currentTimeMs += ms; }
 
     redis::Database db;
-    redis::ClientState client;  // acts as a single connected client
+    redis::PubSub pubsub;
+    redis::ClientState client;              // acts as a single connected client
+    std::vector<redis::RespValue> received;  // messages pushed to `client`
     redis::CommandRegistry registry;
     int64_t currentTimeMs = 1'000'000;
 };

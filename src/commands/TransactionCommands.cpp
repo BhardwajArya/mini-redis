@@ -52,7 +52,11 @@ RespValue exec(const CommandRegistry& registry, CommandContext& ctx) {
     // returned in order, exactly like Redis. There is no rollback.
     std::vector<RespValue> replies;
     for (const RespValue& command : finished.queuedCommands) {
-        replies.push_back(registry.execute(ctx, command));
+        RespValue reply = registry.execute(ctx, command);
+        // (P)SUBSCRIBE already sent its replies directly; there is nothing to add.
+        if (reply.type() != RespValue::Type::NoReply) {
+            replies.push_back(std::move(reply));
+        }
     }
     return RespValue::array(std::move(replies));
 }

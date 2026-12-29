@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "resp/RespValue.hpp"
@@ -17,6 +20,15 @@ struct ClientState {
     };
 
     Transaction transaction;
+
+    // Pub/Sub: what this client is subscribed to. Kept in sync by PubSub.
+    std::unordered_set<std::string> channels;
+    std::unordered_set<std::string> patterns;
+    size_t subscriptionCount() const { return channels.size() + patterns.size(); }
+
+    // Sends a message to this client outside the normal request/reply flow,
+    // e.g. when someone PUBLISHes to a channel it is subscribed to.
+    std::function<void(const RespValue&)> send;
 };
 
 }  // namespace redis

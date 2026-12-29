@@ -20,7 +20,7 @@ namespace redis {
 //   *3\r\n$3\r\nSET\r\n$3\r\nkey\r\n$5\r\nvalue\r\n
 class RespValue {
 public:
-    enum class Type { SimpleString, Error, Integer, BulkString, Array, Null, NullArray };
+    enum class Type { SimpleString, Error, Integer, BulkString, Array, Null, NullArray, NoReply };
 
     // Named constructors make call sites read like the protocol itself.
     static RespValue simpleString(std::string text);
@@ -30,6 +30,10 @@ public:
     static RespValue array(std::vector<RespValue> items);
     static RespValue null();       // $-1  (e.g. GET on a missing key)
     static RespValue nullArray();  // *-1
+
+    // Not part of RESP: a handler returns this when it has already sent its
+    // replies itself (SUBSCRIBE sends one per channel). Serializes to nothing.
+    static RespValue noReply();
 
     // Convenience helpers used throughout the command handlers.
     static RespValue ok() { return simpleString("OK"); }

@@ -36,6 +36,8 @@ RespValue RespValue::null() { return RespValue(Type::Null); }
 
 RespValue RespValue::nullArray() { return RespValue(Type::NullArray); }
 
+RespValue RespValue::noReply() { return RespValue(Type::NoReply); }
+
 RespValue RespValue::bulkStringArray(const std::vector<std::string>& items) {
     std::vector<RespValue> values;
     values.reserve(items.size());
@@ -61,6 +63,8 @@ std::string RespValue::serialize() const {
             return "$-1" + CRLF;
         case Type::NullArray:
             return "*-1" + CRLF;
+        case Type::NoReply:
+            return {};
         case Type::Array: {
             std::string out = "*" + std::to_string(items_.size()) + CRLF;
             for (const auto& item : items_) {
