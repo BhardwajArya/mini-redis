@@ -37,6 +37,13 @@ redis-cli RPUSH queue job1 job2
 redis-cli LRANGE queue 0 -1
 ```
 
+Try pub/sub with two terminals:
+
+```bash
+redis-cli SUBSCRIBE chat          # terminal 1: waits for messages
+redis-cli PUBLISH chat "hello"    # terminal 2: terminal 1 prints it
+```
+
 No `redis-cli`? Inline commands work over plain TCP:
 
 ```bash
@@ -166,10 +173,3 @@ This is a learning project, not a drop-in replacement. Not implemented:
 replication, clustering, `WATCH` (optimistic locking), Lua scripting,
 multiple databases (`SELECT`), AOF, and `BGSAVE` (saving blocks the loop),
 sharded pub/sub and RESP3.
-
-Try pub/sub with two terminals:
-
-```bash
-redis-cli SUBSCRIBE chat          # terminal 1: waits for messages
-redis-cli PUBLISH chat "hello"    # terminal 2: terminal 1 prints it
-```
