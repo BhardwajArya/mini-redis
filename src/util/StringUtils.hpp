@@ -11,6 +11,13 @@ namespace redis {
 // Returns std::nullopt for anything else ("", "1.5", "12abc", overflow).
 std::optional<int64_t> parseInt64(std::string_view text);
 
+// Parses a floating point number, accepting "inf", "+inf" and "-inf" as Redis does.
+// Returns std::nullopt for anything else, including NaN.
+std::optional<double> parseDouble(std::string_view text);
+
+// Formats a score the way Redis does: "3" rather than "3.000000", and "inf" / "-inf".
+std::string formatDouble(double value);
+
 // Returns a + b, or std::nullopt if the result would overflow int64_t.
 std::optional<int64_t> checkedAdd(int64_t a, int64_t b);
 

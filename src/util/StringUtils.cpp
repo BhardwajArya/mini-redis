@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
 
 namespace redis {
@@ -16,6 +20,47 @@ std::optional<int64_t> parseInt64(std::string_view text) {
         return std::nullopt;
     }
     return value;
+}
+
+std::optional<double> parseDouble(std::string_view text) {
+    if (equalsIgnoreCase(text, "inf") || equalsIgnoreCase(text, "+inf")) {
+        return std::numeric_limits<double>::infinity();
+    }
+    if (equalsIgnoreCase(text, "-inf")) {
+        return -std::numeric_limits<double>::infinity();
+    }
+    if (text.empty() || std::isspace(static_cast<unsigned char>(text.front()))) {
+        return std::nullopt;
+    }
+    // strtod needs a NUL-terminated string.
+    const std::string copy(text);
+    char* end = nullptr;
+    const double value = std::strtod(copy.c_str(), &end);
+    if (end != copy.c_str() + copy.size() || std::isnan(value)) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+std::string formatDouble(double value) {
+    if (std::isinf(value)) {
+        return value > 0 ? "inf" : "-inf";
+    }
+    char buffer[32];
+
+    // Whole numbers print as plain integers: "110", not "1.1e+02".
+    if (value == std::floor(value) && std::fabs(value) < 1e17) {
+        std::snprintf(buffer, sizeof(buffer), "%.0f", value);
+        return std::strcmp(buffer, "-0") == 0 ? "0" : buffer;
+    }
+
+    // Otherwise use the fewest digits that still read back as exactly the same
+    // number, so 1.1 prints as "1.1" rather than "1.1000000000000001".
+    for (int precision = 1; precision <= 17; ++precision) {
+        std::snprintf(buffer, sizeof(buffer), "%.*g", precision, value);
+        if (std::strtod(buffer, nullptr) == value) break;
+    }
+    return buffer;
 }
 
 std::optional<int64_t> checkedAdd(int64_t a, int64_t b) {

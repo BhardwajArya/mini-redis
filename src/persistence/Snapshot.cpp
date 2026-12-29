@@ -1,6 +1,7 @@
 #include "persistence/Snapshot.hpp"
 
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 
 namespace redis::snapshot {
@@ -30,6 +31,12 @@ public:
         out_.write(text.data(), static_cast<std::streamsize>(text.size()));
     }
 
+    void f64(double value) {
+        uint64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));  // store the exact IEEE-754 bits
+        u64(bits);
+    }
+
     // Lists and sets: a count followed by each element.
     template <typename Container>
     void strings(const Container& items) {
@@ -54,6 +61,12 @@ void writeValue(Writer& writer, const Value& value) {
             writer.str(field);
             writer.str(fieldValue);
         }
+    } else if (const auto* zset = std::get_if<ZSetValue>(&value)) {
+        writer.u64(zset->size());
+        for (const auto& [score, member] : *zset) {
+            writer.str(member);
+            writer.f64(score);
+        }
     }
 }
 
@@ -77,6 +90,13 @@ public:
         for (int i = 0; i < 8; ++i) {
             value |= static_cast<uint64_t>(u8()) << (8 * i);
         }
+        return value;
+    }
+
+    double f64() {
+        const uint64_t bits = u64();
+        double value = 0;
+        std::memcpy(&value, &bits, sizeof(value));
         return value;
     }
 
@@ -121,6 +141,14 @@ Value readValue(Reader& reader, uint8_t type) {
             SetValue set;
             for (uint64_t n = reader.u64(); n > 0; --n) set.insert(reader.str());
             return set;
+        }
+        case 4: {
+            ZSetValue zset;
+            for (uint64_t n = reader.u64(); n > 0; --n) {
+                std::string member = reader.str();
+                zset.add(member, reader.f64());
+            }
+            return zset;
         }
     }
     throw CorruptFile{};

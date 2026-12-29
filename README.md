@@ -12,7 +12,7 @@ each part of the server lives in its own small file that you can read top to bot
   plus inline commands (so `telnet` / `nc` work too)
 - **Single-threaded event loop** built on `poll()` with non-blocking sockets,
   just like Redis: every command is atomic and the store needs no locks
-- **Data types** — strings, lists, hashes and sets
+- **Data types** — strings, lists, hashes, sets and sorted sets
 - **Key expiry** — lazy (checked on access) and active (cleaned up every 100ms)
 - **Persistence** — binary snapshots written atomically; loaded on startup,
   saved on `SAVE`, periodically and on shutdown
@@ -66,6 +66,7 @@ cmake --build build && (cd build && ctest --output-on-failure)
 | Lists       | `LPUSH` `RPUSH` `LPOP` `RPOP` `LLEN` `LRANGE` `LINDEX` `LSET` `LREM` |
 | Hashes      | `HSET` `HGET` `HMGET` `HDEL` `HEXISTS` `HLEN` `HGETALL` `HKEYS` `HVALS` `HINCRBY` |
 | Sets        | `SADD` `SREM` `SISMEMBER` `SCARD` `SMEMBERS` `SINTER` `SUNION` `SDIFF` |
+| Sorted sets | `ZADD` (with `NX` `XX` `CH`) `ZREM` `ZINCRBY` `ZSCORE` `ZCARD` `ZRANK` `ZREVRANK` `ZRANGE` `ZREVRANGE` `ZRANGEBYSCORE` `ZCOUNT` |
 | Persistence | `SAVE` |
 
 ## How it works
@@ -104,7 +105,8 @@ src/
 │   ├── Connection.hpp          per-client buffers
 │   └── Server.*                poll()-based event loop
 ├── store/
-│   └── Database.*              keys → std::variant<string, list, hash, set>, expiry
+│   ├── Database.*              keys → std::variant<string, list, hash, set, zset>, expiry
+│   └── SortedSet.*             score-ordered set (hash map + std::set)
 ├── commands/
 │   ├── Command.hpp             handler signature, CommandSpec, common errors
 │   ├── CommandRegistry.*       name → handler dispatch
@@ -115,11 +117,13 @@ src/
 │   ├── ListCommands.cpp        LPUSH, LRANGE, ...
 │   ├── HashCommands.cpp        HSET, HGETALL, ...
 │   ├── SetCommands.cpp         SADD, SINTER, ...
+│   ├── SortedSetCommands.cpp   ZADD, ZRANGE, ...
 │   └── PersistenceCommands.cpp SAVE
 ├── persistence/
 │   └── Snapshot.*              binary save/load
 └── util/
-    └── StringUtils.*           integer parsing, glob matching, ...
+    ├── Range.hpp               negative-index ranges (LRANGE, ZRANGE)
+    └── StringUtils.*           number parsing/formatting, glob matching, ...
 tests/                          unit tests + a ~70 line test framework
 ```
 
@@ -146,4 +150,4 @@ so handlers only deal with the happy path.
 
 This is a learning project, not a drop-in replacement. Not implemented:
 replication, clustering, pub/sub, transactions (`MULTI`), Lua scripting,
-sorted sets, multiple databases (`SELECT`), AOF, and `BGSAVE` (saving blocks the loop).
+multiple databases (`SELECT`), AOF, and `BGSAVE` (saving blocks the loop).

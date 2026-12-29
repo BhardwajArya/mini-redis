@@ -13,6 +13,8 @@
 #include <variant>
 #include <vector>
 
+#include "store/SortedSet.hpp"
+
 namespace redis {
 
 // The Redis data types we support, each mapped to a standard container.
@@ -20,8 +22,10 @@ using StringValue = std::string;
 using ListValue = std::deque<std::string>;  // fast push/pop at both ends
 using HashValue = std::unordered_map<std::string, std::string>;
 using SetValue = std::unordered_set<std::string>;
+using ZSetValue = SortedSet;  // members ordered by score
 
-using Value = std::variant<StringValue, ListValue, HashValue, SetValue>;
+// The order matters: it is the type tag written to snapshot files.
+using Value = std::variant<StringValue, ListValue, HashValue, SetValue, ZSetValue>;
 
 // Human-readable type name, as returned by the TYPE command.
 std::string typeName(const Value& value);

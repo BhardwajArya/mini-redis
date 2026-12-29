@@ -5,17 +5,12 @@
 #include <cstdlib>
 
 #include "commands/Commands.hpp"
+#include "util/Range.hpp"
 #include "util/StringUtils.hpp"
 
 namespace redis {
 
 namespace {
-
-// Redis allows negative indexes: -1 is the last element, -2 the one before...
-// Converts such an index into a plain 0-based one (which may still be out of range).
-int64_t normalizeIndex(int64_t index, size_t size) {
-    return index < 0 ? static_cast<int64_t>(size) + index : index;
-}
 
 // ---- Push / pop ---------------------------------------------------------------
 
@@ -88,19 +83,14 @@ RespValue lrange(CommandContext& ctx, const Args& args) {
     }
 
     const ListValue* list = ctx.db.find<ListValue>(args[0]);
-    if (!list || list->empty()) {
+    const auto range = list ? clampRange(*start, *stop, list->size()) : std::nullopt;
+    if (!range) {
         return RespValue::array({});
     }
 
-    const int64_t size = static_cast<int64_t>(list->size());
-    const int64_t first = std::max<int64_t>(0, normalizeIndex(*start, list->size()));
-    const int64_t last = std::min<int64_t>(size - 1, normalizeIndex(*stop, list->size()));
-
-    std::vector<std::string> range;
-    for (int64_t i = first; i <= last; ++i) {
-        range.push_back((*list)[static_cast<size_t>(i)]);
-    }
-    return RespValue::bulkStringArray(range);
+    std::vector<std::string> items(list->begin() + static_cast<std::ptrdiff_t>(range->first),
+                                   list->begin() + static_cast<std::ptrdiff_t>(range->last + 1));
+    return RespValue::bulkStringArray(items);
 }
 
 RespValue lindex(CommandContext& ctx, const Args& args) {

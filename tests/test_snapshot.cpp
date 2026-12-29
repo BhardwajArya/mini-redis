@@ -17,6 +17,10 @@ TEST(SnapshotRoundTripsEveryType) {
     original.set("list", ListValue{"a", "b", "c"});
     original.set("hash", HashValue{{"name", "arya"}, {"lang", "cpp"}});
     original.set("set", SetValue{"x", "y"});
+    ZSetValue zset;
+    zset.add("arya", 1.5);
+    zset.add("sam", -3);
+    original.set("zset", zset);
     original.set("ttl", StringValue("temp"));
     original.setExpiry("ttl", original.now() + 60'000);
 
@@ -24,7 +28,8 @@ TEST(SnapshotRoundTripsEveryType) {
 
     Database loaded;
     EXPECT_TRUE(snapshot::load(loaded, kPath));
-    EXPECT_EQ(loaded.size(), size_t(5));
+    EXPECT_EQ(loaded.size(), size_t(6));
+    EXPECT_EQ(*loaded.find<ZSetValue>("zset"), zset);
     EXPECT_EQ(*loaded.find<StringValue>("str"), *original.find<StringValue>("str"));
     EXPECT_EQ(*loaded.find<ListValue>("list"), (ListValue{"a", "b", "c"}));
     EXPECT_EQ(loaded.find<HashValue>("hash")->at("name"), std::string("arya"));

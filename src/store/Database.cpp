@@ -35,6 +35,7 @@ std::string typeName(const Value& value) {
         case 1: return "list";
         case 2: return "hash";
         case 3: return "set";
+        case 4: return "zset";
     }
     return "none";
 }

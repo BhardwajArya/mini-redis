@@ -12,13 +12,14 @@ namespace redis {
 //
 //   "MINIREDIS" + version byte                      header
 //   repeated records:
-//     u8   type        0=string 1=list 2=hash 3=set
+//     u8   type        0=string 1=list 2=hash 3=set 4=zset
 //     u8   hasExpiry   0 or 1
 //     i64  expiresAt   (only if hasExpiry) Unix time in milliseconds
 //     str  key
 //     ...  value       string: str
 //                      list/set: u64 count, then `count` strs
 //                      hash: u64 count, then `count` (field str, value str) pairs
+//                      zset: u64 count, then `count` (member str, f64 score) pairs
 //   u8   0xFF                                        end-of-file marker
 //
 // where "str" means a u64 length followed by that many raw bytes.
