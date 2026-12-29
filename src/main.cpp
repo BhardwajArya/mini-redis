@@ -6,6 +6,7 @@
 #include "commands/Commands.hpp"
 #include "server/Config.hpp"
 #include "server/Server.hpp"
+#include "store/Database.hpp"
 
 namespace {
 
@@ -54,8 +55,13 @@ int main(int argc, char** argv) {
     redis::CommandRegistry registry;
     redis::registerAllCommands(registry);
 
-    redis::Server server(config, registry);
+    redis::Database database;
+
+    redis::Server server(config, registry, database);
     gServer = &server;
+
+    // Active expiry: regularly delete keys whose TTL has run out.
+    server.setTickCallback([&database] { database.removeExpiredKeys(); });
 
     std::signal(SIGINT, handleShutdownSignal);
     std::signal(SIGTERM, handleShutdownSignal);

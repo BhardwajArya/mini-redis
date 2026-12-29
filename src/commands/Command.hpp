@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "resp/RespValue.hpp"
+#include "store/Database.hpp"
 
 namespace redis {
 
@@ -16,6 +17,10 @@ using Args = std::vector<std::string>;
 
 // Everything a command handler may need besides its arguments.
 struct CommandContext {
+    explicit CommandContext(Database& database) : db(database) {}
+
+    Database& db;
+
     // Set by QUIT: the server closes the connection after sending the reply.
     bool closeConnection = false;
 };

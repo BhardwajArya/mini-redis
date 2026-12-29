@@ -1,19 +1,8 @@
 #include "commands/CommandRegistry.hpp"
 
-#include <algorithm>
-#include <cctype>
+#include "util/StringUtils.hpp"
 
 namespace redis {
-
-namespace {
-
-std::string toUpper(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    return text;
-}
-
-}  // namespace
 
 void CommandRegistry::add(CommandSpec spec) {
     spec.name = toUpper(spec.name);
@@ -47,7 +36,11 @@ RespValue CommandRegistry::execute(CommandContext& context, const RespValue& req
     if (args.size() < command.minArgs || args.size() > command.maxArgs) {
         return errors::wrongArgCount(name);
     }
-    return command.handler(context, args);
+    try {
+        return command.handler(context, args);
+    } catch (const WrongTypeError& error) {
+        return RespValue::error(error.what());
+    }
 }
 
 }  // namespace redis

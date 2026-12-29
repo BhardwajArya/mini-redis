@@ -61,8 +61,8 @@ inline void reportFailure(const char* file, int line, const std::string& message
 
 #define EXPECT_EQ(actual, expected)                                                 \
     do {                                                                            \
-        const auto& actualValue = (actual);                                         \
-        const auto& expectedValue = (expected);                                     \
+        const auto actualValue = (actual);  /* copy: avoids dangling refs */                                         \
+        const auto expectedValue = (expected);                                     \
         if (!(actualValue == expectedValue)) {                                      \
             std::ostringstream message;                                             \
             message << "expected " #actual " == " #expected;                        \

@@ -33,8 +33,8 @@ void setNonBlocking(int fd) {
 
 }  // namespace
 
-Server::Server(const Config& config, const CommandRegistry& registry)
-    : config_(config), registry_(registry) {}
+Server::Server(const Config& config, const CommandRegistry& registry, Database& database)
+    : config_(config), registry_(registry), database_(database) {}
 
 Server::~Server() {
     for (auto& [fd, connection] : connections_) {
@@ -202,7 +202,7 @@ void Server::processCommands(Connection& connection) {
             continue;
         }
 
-        CommandContext context;
+        CommandContext context(database_);
         const RespValue reply = registry_.execute(context, parsed.value);
         connection.writeBuffer += reply.serialize();
         if (context.closeConnection) {
