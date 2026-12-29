@@ -1,9 +1,11 @@
+#include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <iostream>
 #include <string>
 
 #include "commands/Commands.hpp"
+#include "persistence/Snapshot.hpp"
 #include "server/Config.hpp"
 #include "server/Server.hpp"
 #include "store/Database.hpp"
@@ -17,7 +19,11 @@ void handleShutdownSignal(int) {
 }
 
 void printUsage(const char* program) {
-    std::cout << "Usage: " << program << " [--port N] [--bind ADDRESS]\n";
+    std::cout << "Usage: " << program << " [options]\n"
+              << "  --port N             TCP port (default 6379)\n"
+              << "  --bind ADDRESS       IPv4 address to listen on (default 127.0.0.1)\n"
+              << "  --snapshot PATH      snapshot file (default dump.mrdb)\n"
+              << "  --save-interval SEC  autosave period, 0 disables (default 300)\n";
 }
 
 // Parses command-line flags into a Config. Exits on invalid input.
@@ -36,6 +42,10 @@ redis::Config parseArguments(int argc, char** argv) {
             config.port = static_cast<uint16_t>(port);
         } else if (flag == "--bind" && hasValue) {
             config.bindAddress = argv[++i];
+        } else if (flag == "--snapshot" && hasValue) {
+            config.snapshotPath = argv[++i];
+        } else if (flag == "--save-interval" && hasValue) {
+            config.saveIntervalSeconds = std::atoi(argv[++i]);
         } else if (flag == "--help" || flag == "-h") {
             printUsage(argv[0]);
             std::exit(0);
@@ -47,22 +57,52 @@ redis::Config parseArguments(int argc, char** argv) {
     return config;
 }
 
+// Background work run by the event loop roughly every 100ms.
+class Housekeeping {
+public:
+    Housekeeping(redis::Database& db, const redis::Config& config)
+        : db_(db), config_(config), lastSave_(Clock::now()) {}
+
+    void operator()() {
+        // Active expiry: delete keys whose TTL ran out, even if nobody reads them.
+        db_.removeExpiredKeys();
+
+        if (config_.saveIntervalSeconds > 0 &&
+            Clock::now() - lastSave_ >= std::chrono::seconds(config_.saveIntervalSeconds)) {
+            if (!redis::snapshot::save(db_, config_.snapshotPath)) {
+                std::cerr << "autosave to " << config_.snapshotPath << " failed" << std::endl;
+            }
+            lastSave_ = Clock::now();
+        }
+    }
+
+private:
+    using Clock = std::chrono::steady_clock;
+
+    redis::Database& db_;
+    const redis::Config& config_;
+    Clock::time_point lastSave_;
+};
+
 }  // namespace
 
 int main(int argc, char** argv) {
     const redis::Config config = parseArguments(argc, argv);
 
+    redis::Database database;
+    if (redis::snapshot::load(database, config.snapshotPath)) {
+        std::cout << "loaded " << database.size() << " keys from " << config.snapshotPath
+                  << std::endl;
+    }
+
     redis::CommandRegistry registry;
     redis::registerAllCommands(registry);
-
-    redis::Database database;
+    redis::registerPersistenceCommands(registry, config.snapshotPath);
 
     redis::Server server(config, registry, database);
+    server.setTickCallback(Housekeeping(database, config));
+
     gServer = &server;
-
-    // Active expiry: regularly delete keys whose TTL has run out.
-    server.setTickCallback([&database] { database.removeExpiredKeys(); });
-
     std::signal(SIGINT, handleShutdownSignal);
     std::signal(SIGTERM, handleShutdownSignal);
     std::signal(SIGPIPE, SIG_IGN);  // a client disconnecting must not kill the server
@@ -72,6 +112,12 @@ int main(int argc, char** argv) {
     } catch (const std::exception& error) {
         std::cerr << "fatal: " << error.what() << std::endl;
         return 1;
+    }
+
+    // Graceful shutdown (Ctrl+C): persist everything before exiting.
+    if (redis::snapshot::save(database, config.snapshotPath)) {
+        std::cout << "saved " << database.size() << " keys to " << config.snapshotPath
+                  << std::endl;
     }
     return 0;
 }
