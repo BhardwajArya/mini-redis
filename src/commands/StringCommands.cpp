@@ -117,17 +117,14 @@ RespValue incrementBy(CommandContext& ctx, const std::string& key, int64_t delta
         number = *parsed;
     }
 
-    const bool overflows =
-        (delta > 0 && number > std::numeric_limits<int64_t>::max() - delta) ||
-        (delta < 0 && number < std::numeric_limits<int64_t>::min() - delta);
-    if (overflows) {
+    const auto updated = checkedAdd(number, delta);
+    if (!updated) {
         return RespValue::error("ERR increment or decrement would overflow");
     }
-    number += delta;
 
     // Update in place so an existing TTL is preserved, as in Redis.
-    ctx.db.findOrCreate<StringValue>(key) = std::to_string(number);
-    return RespValue::integer(number);
+    ctx.db.findOrCreate<StringValue>(key) = std::to_string(*updated);
+    return RespValue::integer(*updated);
 }
 
 RespValue incr(CommandContext& ctx, const Args& args) { return incrementBy(ctx, args[0], 1); }

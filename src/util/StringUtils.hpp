@@ -11,6 +11,9 @@ namespace redis {
 // Returns std::nullopt for anything else ("", "1.5", "12abc", overflow).
 std::optional<int64_t> parseInt64(std::string_view text);
 
+// Returns a + b, or std::nullopt if the result would overflow int64_t.
+std::optional<int64_t> checkedAdd(int64_t a, int64_t b);
+
 std::string toUpper(std::string text);
 
 // Case-insensitive comparison, used for options like "EX" / "ex".

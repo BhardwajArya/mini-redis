@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <limits>
 
 namespace redis {
 
@@ -15,6 +16,15 @@ std::optional<int64_t> parseInt64(std::string_view text) {
         return std::nullopt;
     }
     return value;
+}
+
+std::optional<int64_t> checkedAdd(int64_t a, int64_t b) {
+    const bool overflows = (b > 0 && a > std::numeric_limits<int64_t>::max() - b) ||
+                           (b < 0 && a < std::numeric_limits<int64_t>::min() - b);
+    if (overflows) {
+        return std::nullopt;
+    }
+    return a + b;
 }
 
 std::string toUpper(std::string text) {
