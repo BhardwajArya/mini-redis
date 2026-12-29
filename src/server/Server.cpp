@@ -202,7 +202,7 @@ void Server::processCommands(Connection& connection) {
             continue;
         }
 
-        CommandContext context(database_);
+        CommandContext context(database_, connection.state);
         const RespValue reply = registry_.execute(context, parsed.value);
         connection.writeBuffer += reply.serialize();
         if (context.closeConnection) {

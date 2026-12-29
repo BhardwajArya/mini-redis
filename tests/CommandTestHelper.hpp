@@ -16,13 +16,14 @@ public:
     }
 
     redis::RespValue run(const std::vector<std::string>& words) {
-        redis::CommandContext context(db);
+        redis::CommandContext context(db, client);
         return registry.execute(context, redis::RespValue::bulkStringArray(words));
     }
 
     void advanceTimeMs(int64_t ms) { currentTimeMs += ms; }
 
     redis::Database db;
+    redis::ClientState client;  // acts as a single connected client
     redis::CommandRegistry registry;
     int64_t currentTimeMs = 1'000'000;
 };

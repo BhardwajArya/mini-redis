@@ -13,6 +13,7 @@ each part of the server lives in its own small file that you can read top to bot
 - **Single-threaded event loop** built on `poll()` with non-blocking sockets,
   just like Redis: every command is atomic and the store needs no locks
 - **Data types** — strings, lists, hashes, sets and sorted sets
+- **Transactions** — `MULTI` / `EXEC` / `DISCARD`, atomic thanks to the single thread
 - **Key expiry** — lazy (checked on access) and active (cleaned up every 100ms)
 - **Persistence** — binary snapshots written atomically; loaded on startup,
   saved on `SAVE`, periodically and on shutdown
@@ -67,6 +68,7 @@ cmake --build build && (cd build && ctest --output-on-failure)
 | Hashes      | `HSET` `HGET` `HMGET` `HDEL` `HEXISTS` `HLEN` `HGETALL` `HKEYS` `HVALS` `HINCRBY` |
 | Sets        | `SADD` `SREM` `SISMEMBER` `SCARD` `SMEMBERS` `SINTER` `SUNION` `SDIFF` |
 | Sorted sets | `ZADD` (with `NX` `XX` `CH`) `ZREM` `ZINCRBY` `ZSCORE` `ZCARD` `ZRANK` `ZREVRANK` `ZRANGE` `ZREVRANGE` `ZRANGEBYSCORE` `ZCOUNT` |
+| Transactions | `MULTI` `EXEC` `DISCARD` |
 | Persistence | `SAVE` |
 
 ## How it works
@@ -109,7 +111,8 @@ src/
 │   └── SortedSet.*             score-ordered set (hash map + std::set)
 ├── commands/
 │   ├── Command.hpp             handler signature, CommandSpec, common errors
-│   ├── CommandRegistry.*       name → handler dispatch
+│   ├── ClientState.hpp         per-client state (transaction queue, ...)
+│   ├── CommandRegistry.*       name → handler dispatch, MULTI queuing
 │   ├── Commands.hpp            registers every command family
 │   ├── ConnectionCommands.cpp  PING, ECHO, ...
 │   ├── KeyCommands.cpp         DEL, EXPIRE, TTL, ...
@@ -118,6 +121,7 @@ src/
 │   ├── HashCommands.cpp        HSET, HGETALL, ...
 │   ├── SetCommands.cpp         SADD, SINTER, ...
 │   ├── SortedSetCommands.cpp   ZADD, ZRANGE, ...
+│   ├── TransactionCommands.cpp MULTI, EXEC, DISCARD
 │   └── PersistenceCommands.cpp SAVE
 ├── persistence/
 │   └── Snapshot.*              binary save/load
@@ -149,5 +153,5 @@ so handlers only deal with the happy path.
 ## Differences from real Redis
 
 This is a learning project, not a drop-in replacement. Not implemented:
-replication, clustering, pub/sub, transactions (`MULTI`), Lua scripting,
+replication, clustering, pub/sub, `WATCH` (optimistic locking), Lua scripting,
 multiple databases (`SELECT`), AOF, and `BGSAVE` (saving blocks the loop).

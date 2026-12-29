@@ -13,6 +13,7 @@ void registerListCommands(CommandRegistry& registry);
 void registerHashCommands(CommandRegistry& registry);
 void registerSetCommands(CommandRegistry& registry);
 void registerSortedSetCommands(CommandRegistry& registry);
+void registerTransactionCommands(CommandRegistry& registry);
 
 // SAVE needs to know where to write, so it is registered separately by main().
 void registerPersistenceCommands(CommandRegistry& registry, const std::string& snapshotPath);
@@ -26,6 +27,7 @@ inline void registerAllCommands(CommandRegistry& registry) {
     registerHashCommands(registry);
     registerSetCommands(registry);
     registerSortedSetCommands(registry);
+    registerTransactionCommands(registry);
 }
 
 }  // namespace redis
