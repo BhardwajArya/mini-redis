@@ -1,17 +1,149 @@
 # mini-redis
 
-A small, readable Redis clone written in modern C++ (C++17).
+A small, readable Redis clone written in modern C++ (C++17), with no dependencies.
 
-The goal of this project is **clarity over cleverness**: every part of the
-server — the wire protocol, the event loop, the data store and the commands —
-lives in its own small module that you can read top to bottom.
+It speaks the real Redis wire protocol (RESP), so you can talk to it with
+`redis-cli` or any Redis client library. The goal is **clarity over cleverness**:
+each part of the server lives in its own small file that you can read top to bottom.
 
-> Work in progress. See the commit history for each milestone.
+## Features
 
-## Building
+- **RESP protocol** — incremental parser that handles partial reads and pipelining,
+  plus inline commands (so `telnet` / `nc` work too)
+- **Single-threaded event loop** built on `poll()` with non-blocking sockets,
+  just like Redis: every command is atomic and the store needs no locks
+- **Data types** — strings, lists, hashes and sets
+- **Key expiry** — lazy (checked on access) and active (cleaned up every 100ms)
+- **Persistence** — binary snapshots written atomically; loaded on startup,
+  saved on `SAVE`, periodically and on shutdown
+- **Tests** — 30+ unit tests using a tiny built-in test framework
+
+## Quick start
 
 ```bash
 cmake -S . -B build
 cmake --build build
-./build/mini-redis
+./build/mini-redis                 # listens on 127.0.0.1:6379
 ```
+
+In another terminal:
+
+```bash
+redis-cli SET greeting "hello world"
+redis-cli GET greeting
+redis-cli RPUSH queue job1 job2
+redis-cli LRANGE queue 0 -1
+```
+
+No `redis-cli`? Inline commands work over plain TCP:
+
+```bash
+printf 'PING\r\nSET a 1\r\nINCR a\r\n' | nc localhost 6379
+```
+
+### Options
+
+```
+--port N             TCP port (default 6379)
+--bind ADDRESS       IPv4 address to listen on (default 127.0.0.1)
+--snapshot PATH      snapshot file (default dump.mrdb)
+--save-interval SEC  autosave period, 0 disables (default 300)
+```
+
+### Running the tests
+
+```bash
+cmake --build build && (cd build && ctest --output-on-failure)
+```
+
+## Supported commands
+
+| Group       | Commands |
+|-------------|----------|
+| Connection  | `PING` `ECHO` `QUIT` `COMMAND` |
+| Keys        | `DEL` `EXISTS` `KEYS` `TYPE` `RENAME` `DBSIZE` `FLUSHDB` `FLUSHALL` `EXPIRE` `PEXPIRE` `TTL` `PTTL` `PERSIST` |
+| Strings     | `SET` (with `NX` `XX` `GET` `EX` `PX` `KEEPTTL`) `GET` `GETDEL` `MSET` `MGET` `INCR` `DECR` `INCRBY` `DECRBY` `APPEND` `STRLEN` |
+| Lists       | `LPUSH` `RPUSH` `LPOP` `RPOP` `LLEN` `LRANGE` `LINDEX` `LSET` `LREM` |
+| Hashes      | `HSET` `HGET` `HMGET` `HDEL` `HEXISTS` `HLEN` `HGETALL` `HKEYS` `HVALS` `HINCRBY` |
+| Sets        | `SADD` `SREM` `SISMEMBER` `SCARD` `SMEMBERS` `SINTER` `SUNION` `SDIFF` |
+| Persistence | `SAVE` |
+
+## How it works
+
+```
+ client ──TCP──▶ Server (poll loop) ──bytes──▶ RespParser ──RespValue──▶ CommandRegistry
+                      ▲                                                       │
+                      └──────────── reply.serialize() ◀── handler(ctx, args) ─┘
+                                                               │
+                                                           Database
+```
+
+1. **`server/Server`** waits on all sockets with `poll()`. When a client sends
+   data it is appended to that client's read buffer.
+2. **`resp/RespParser`** pulls complete commands out of the buffer. Anything
+   incomplete stays there until the next read.
+3. **`commands/CommandRegistry`** looks up the command by name, checks the
+   argument count, and calls the handler.
+4. Handlers in **`commands/*Commands.cpp`** read and modify the
+   **`store/Database`**, and return a `RespValue` reply.
+5. The reply is serialized into the client's write buffer and flushed when the
+   socket is writable.
+
+Between iterations the loop runs housekeeping: removing expired keys and autosaving.
+
+## Project layout
+
+```
+src/
+├── main.cpp                    flags, startup, shutdown, housekeeping
+├── resp/
+│   ├── RespValue.*             the RESP value type + serialization
+│   └── RespParser.*            incremental parser
+├── server/
+│   ├── Config.hpp              runtime settings
+│   ├── Connection.hpp          per-client buffers
+│   └── Server.*                poll()-based event loop
+├── store/
+│   └── Database.*              keys → std::variant<string, list, hash, set>, expiry
+├── commands/
+│   ├── Command.hpp             handler signature, CommandSpec, common errors
+│   ├── CommandRegistry.*       name → handler dispatch
+│   ├── Commands.hpp            registers every command family
+│   ├── ConnectionCommands.cpp  PING, ECHO, ...
+│   ├── KeyCommands.cpp         DEL, EXPIRE, TTL, ...
+│   ├── StringCommands.cpp      GET, SET, INCR, ...
+│   ├── ListCommands.cpp        LPUSH, LRANGE, ...
+│   ├── HashCommands.cpp        HSET, HGETALL, ...
+│   ├── SetCommands.cpp         SADD, SINTER, ...
+│   └── PersistenceCommands.cpp SAVE
+├── persistence/
+│   └── Snapshot.*              binary save/load
+└── util/
+    └── StringUtils.*           integer parsing, glob matching, ...
+tests/                          unit tests + a ~70 line test framework
+```
+
+## Adding a command
+
+Every command is a plain function plus one line of registration. For example,
+`STRLEN` in `src/commands/StringCommands.cpp`:
+
+```cpp
+RespValue strlen(CommandContext& ctx, const Args& args) {
+    const StringValue* value = ctx.db.find<StringValue>(args[0]);
+    return RespValue::integer(value ? static_cast<int64_t>(value->size()) : 0);
+}
+
+//            name      min  max  handler
+registry.add({"STRLEN", 1,   1,   strlen});
+```
+
+`db.find<T>()` returns `nullptr` for a missing key and throws `WrongTypeError`
+for a key of another type, which the registry turns into a `WRONGTYPE` reply,
+so handlers only deal with the happy path.
+
+## Differences from real Redis
+
+This is a learning project, not a drop-in replacement. Not implemented:
+replication, clustering, pub/sub, transactions (`MULTI`), Lua scripting,
+sorted sets, multiple databases (`SELECT`), AOF, and `BGSAVE` (saving blocks the loop).

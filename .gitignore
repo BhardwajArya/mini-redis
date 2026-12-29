@@ -1,6 +1,7 @@
 build/
 *.rdb
-*.snapshot
+*.mrdb
+*.tmp
 .DS_Store
 .vscode/
 .idea/

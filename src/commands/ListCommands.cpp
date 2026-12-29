@@ -1,6 +1,8 @@
 // Commands for the list type, stored as a std::deque<std::string>.
 
 #include <algorithm>
+#include <cstdint>
+#include <cstdlib>
 
 #include "commands/Commands.hpp"
 #include "util/StringUtils.hpp"
